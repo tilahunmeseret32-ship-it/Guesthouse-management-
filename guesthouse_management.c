@@ -77,6 +77,7 @@ float totalIncome = 0;          /* income from all check-outs */
 /* function prototypes */
 void  saveData(void);
 void  loadData(void);
+void  initRooms(void);
 const char *roomTypeName(int type);
 
 
@@ -172,10 +173,17 @@ void loadData(void)
     FILE *fp = fopen(DATA_FILE, "rb");
     if (fp == NULL) return;
 
-    fread(&guestCount, sizeof(int), 1, fp);
-    fread(&totalIncome, sizeof(float), 1, fp);
-    fread(rooms, sizeof(Room), TOTAL_ROOMS, fp);
-    fread(guests, sizeof(Guest), guestCount, fp);
+    if (fread(&guestCount, sizeof(int), 1, fp) != 1 ||
+        fread(&totalIncome, sizeof(float), 1, fp) != 1 ||
+        fread(rooms, sizeof(Room), TOTAL_ROOMS, fp) != TOTAL_ROOMS ||
+        fread(guests, sizeof(Guest), guestCount, fp) != (size_t)guestCount) {
+        printf("Data file is damaged. Starting fresh.\n");
+        guestCount = 0;
+        totalIncome = 0;
+        initRooms();
+        fclose(fp);
+        return;
+    }
     fclose(fp);
     printf("Previous data loaded (%d guests).\n", guestCount);
 }
@@ -189,11 +197,11 @@ void writeReceipt(const Guest *g, float room, float discount,
     fprintf(fp, "-----------------------------------\n");
     fprintf(fp, "Guest : %s (ID %d)\n", g->name, g->id);
     fprintf(fp, "Room  : %d   Nights: %d\n", g->roomNumber, g->nights);
-    fprintf(fp, "Room charge : %.2f\n", room);
-    fprintf(fp, "Services    : %.2f\n", g->services);
-    fprintf(fp, "Discount    : -%.2f\n", discount);
-    fprintf(fp, "Tax         : %.2f\n", tax);
-    fprintf(fp, "TOTAL       : %.2f\n", total);
+    fprintf(fp, "Room charge : %.2f Birr\n", room);
+    fprintf(fp, "Services    : %.2f Birr\n", g->services);
+    fprintf(fp, "Discount    : -%.2f Birr\n", discount);
+    fprintf(fp, "Tax         : %.2f Birr\n", tax);
+    fprintf(fp, "TOTAL       : %.2f Birr\n", total);
     fclose(fp);
 }
 
@@ -237,9 +245,9 @@ void initRooms(void)
             rooms[i].guestId = 0;
 
             /* rooms 1-5 single, 6-9 double, 10 family on each block */
-            if (r <= 5)      { rooms[i].type = 1; rooms[i].price = 30.0f;  }
-            else if (r <= 9) { rooms[i].type = 2; rooms[i].price = 50.0f;  }
-            else             { rooms[i].type = 3; rooms[i].price = 90.0f;  }
+            if (r <= 5)      { rooms[i].type = 1; rooms[i].price = 1000.0f; }
+            else if (r <= 9) { rooms[i].type = 2; rooms[i].price = 1500.0f; }
+            else             { rooms[i].type = 3; rooms[i].price = 2000.0f; }
             i++;
         }
     }
@@ -252,7 +260,7 @@ void displayAllRooms(void)
     printf("\n%-6s %-8s %-8s %-10s\n", "Room", "Type", "Price", "Status");
     printf("--------------------------------------\n");
     for (i = 0; i < TOTAL_ROOMS; i++) {
-        printf("%-6d %-8s %-8.2f %-10s\n", rooms[i].number,
+        printf("%-6d %-8s %-4.0f Birr    %-10s\n", rooms[i].number,
                roomTypeName(rooms[i].type), rooms[i].price,
                rooms[i].status == FREE ? "Free" : "Occupied");
     }
@@ -333,7 +341,7 @@ void checkIn(void)
     if (g == NULL)      { printf("Guest not found. Register first.\n"); return; }
     if (g->active)      { printf("This guest is already checked in.\n"); return; }
 
-    printf("Room type (1=Single 30, 2=Double 50, 3=Family 90, 0=All): ");
+    printf("Room type (1=Single 1000 Birr, 2=Double 1500 Birr, 3=Family 2000 Birr, 0=All): ");
     type = readInt();
     displayFreeRooms(type);
 
@@ -368,9 +376,9 @@ void checkIn(void)
 
 void addService(void)
 {
-    const char *names[] = { "Breakfast", "Dinner", "Laundry", "Extra bed", "Taxi" };
-    float prices[]      = { 5.0f, 8.0f, 4.0f, 10.0f, 15.0f };
-    int count = 5, i, id, choice, qty;
+    const char *names[] = { "Breakfast", "Lunch", "Dinner" };
+    float prices[]      = { 150.0f, 200.0f, 300.0f };
+    int count = 3, i, id, choice, qty;
     Guest *g;
 
     printf("\n=== EXTRA SERVICES ===\n");
@@ -383,7 +391,7 @@ void addService(void)
     }
 
     for (i = 0; i < count; i++)
-        printf("%d. %-10s %.2f\n", i + 1, names[i], prices[i]);
+        printf("%d. %-10s %.2f Birr\n", i + 1, names[i], prices[i]);
 
     printf("Choose service: ");
     choice = readInt();
@@ -395,7 +403,7 @@ void addService(void)
 
     g->services += prices[choice - 1] * qty;
     saveData();
-    printf("Added %d x %s. Services total: %.2f\n",
+    printf("Added %d x %s. Services total: %.2f Birr\n",
            qty, names[choice - 1], g->services);
 }
 
@@ -433,11 +441,11 @@ void checkOut(void)
     printf("Guest        : %s\n", g->name);
     printf("Room         : %d (%s)\n", r->number, roomTypeName(r->type));
     printf("Nights       : %d\n", g->nights);
-    printf("Room charge  : %.2f\n", roomCharge);
-    printf("Services     : %.2f\n", g->services);
-    printf("Discount     : -%.2f\n", discount);
-    printf("Tax (10%%)    : %.2f\n", tax);
-    printf("TOTAL        : %.2f\n", total);
+    printf("Room charge  : %.2f Birr\n", roomCharge);
+    printf("Services     : %.2f Birr\n", g->services);
+    printf("Discount     : -%.2f Birr\n", discount);
+    printf("Tax (10%%)    : %.2f Birr\n", tax);
+    printf("TOTAL        : %.2f Birr\n", total);
     printf("--------------------------------\n");
 
     writeReceipt(g, roomCharge, discount, tax, total);
@@ -531,7 +539,7 @@ void showStatistics(void)
     printf("Free rooms      : %d\n", TOTAL_ROOMS - occupied);
     printf("Occupancy rate  : %.1f%%\n", occupied * 100.0 / TOTAL_ROOMS);
     printf("Registered guests: %d\n", guestCount);
-    printf("Total income    : %.2f\n", totalIncome);
+    printf("Total income    : %.2f Birr\n", totalIncome);
 }
 
 

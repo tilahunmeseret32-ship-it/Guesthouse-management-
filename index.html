@@ -46,15 +46,15 @@ input,select{width:100%;padding:10px;border:1px solid var(--bd);border-radius:10
 
 <script>
 /* ===== CHAPTER 1: DATA (same structures as the C project) ===== */
-var TYPES={1:{n:"Single",p:30},2:{n:"Double",p:50},3:{n:"Family",p:90}};
-var SERVICES=[["Breakfast",5],["Dinner",8],["Laundry",4],["Extra bed",10],["Taxi",15]];
+var TYPES={1:{n:"Single",p:1000},2:{n:"Double",p:1500},3:{n:"Family",p:2000}};
+var SERVICES=[["Breakfast",150],["Lunch",200],["Dinner",300]];
 var TAX=0.10, DISC=0.10;
 var S={rooms:[],guests:[],income:0,receipts:[]};
 var tab="rooms";
 
 /* ===== CHAPTER 2: FILE OPERATIONS (save/load = localStorage) ===== */
 function save(){try{localStorage.setItem("gh_data",JSON.stringify(S));}catch(e){}}
-function load(){try{var d=localStorage.getItem("gh_data");if(d){S=JSON.parse(d);return;}}catch(e){}initRooms();}
+function load(){try{var d=localStorage.getItem("gh_data");if(d){S=JSON.parse(d);S.rooms.forEach(function(r){r.price=TYPES[r.type].p;});return;}}catch(e){}initRooms();}
 
 /* ===== CHAPTER 3: ROOM SETUP (10 floors x 10 rooms) ===== */
 function initRooms(){
@@ -69,7 +69,7 @@ function initRooms(){
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function $(id){return document.getElementById(id);}
 function say(t,err){var m=$("msg");m.textContent=t;m.className=err?"err":"";m.style.display="block";}
-function money(n){return n.toFixed(2);}
+function money(n){return n.toFixed(2)+" Birr";}
 function room(n){return S.rooms.find(function(r){return r.number===n;});}
 function guest(id){return S.guests.find(function(g){return g.id===id;});}
 function opts(list,fn){return list.map(fn).join("");}
@@ -129,20 +129,20 @@ var V={
   checkin:function(){
     var gs=S.guests.filter(function(g){return!g.active;});
     return '<div class="card"><label>Guest</label><select id="g">'+opts(gs,function(g){return '<option value="'+g.id+'">'+g.id+' – '+esc(g.name)+'</option>';})+'</select>'+
-      '<label>Room type</label><select id="t" onchange="fillRooms()"><option value="0">All</option><option value="1">Single (30)</option><option value="2">Double (50)</option><option value="3">Family (90)</option></select>'+
+      '<label>Room type</label><select id="t" onchange="fillRooms()"><option value="0">All</option><option value="1">Single (1000 Birr)</option><option value="2">Double (1500 Birr)</option><option value="3">Family (2000 Birr)</option></select>'+
       '<label>Free room</label><select id="r"></select><label>Nights</label><input id="nt" type="number" min="1" value="1">'+
       '<button class="btn" onclick="checkIn()">Check in</button></div>';
   },
   services:function(){
     return '<div class="card"><label>Guest (checked in)</label><select id="g">'+opts(active(),function(g){return '<option value="'+g.id+'">'+esc(g.name)+' – room '+g.roomNumber+'</option>';})+'</select>'+
-      '<label>Service</label><select id="s">'+opts(SERVICES,function(s,i){return '<option value="'+i+'">'+s[0]+' – '+s[1]+'</option>';})+'</select>'+
+      '<label>Service</label><select id="s">'+opts(SERVICES,function(s,i){return '<option value="'+i+'">'+s[0]+' – '+s[1]+' Birr</option>';})+'</select>'+
       '<label>Quantity</label><input id="q" type="number" min="1" value="1"><button class="btn" onclick="addService()">Add service</button></div>';
   },
   checkout:function(){
     return '<div class="card"><label>Guest (checked in)</label><select id="g" onchange="preview()">'+opts(active(),function(g){return '<option value="'+g.id+'">'+esc(g.name)+' – room '+g.roomNumber+'</option>';})+'</select><div id="bill"></div><button class="btn" onclick="checkOut()">Pay and check out</button></div>';
   },
   guests:function(){
-    return '<div class="card"><input id="q" placeholder="Search name..." oninput="list()"><div id="list" style="margin-top:8px"></div></div>';
+    return '<div class="card"><input id="q" placeholder="Search name..." oninput="filterGuests()"><div id="list" style="margin-top:8px"></div></div>';
   },
   stats:function(){
     var o=S.rooms.filter(function(r){return r.occ;}).length;
@@ -156,7 +156,7 @@ var V={
 function active(){return S.guests.filter(function(g){return g.active;});}
 function info(n){
   var r=room(n),g=r.occ?guest(r.guestId):null;
-  $("info").innerHTML='<b>Room '+n+'</b> · '+TYPES[r.type].n+' · '+r.price+'/night<br>'+(g?'Guest: '+esc(g.name)+' ('+g.nights+' nights)':'Free');
+  $("info").innerHTML='<b>Room '+n+'</b> · '+TYPES[r.type].n+' · '+r.price+' Birr/night<br>'+(g?'Guest: '+esc(g.name)+' ('+g.nights+' nights)':'Free');
 }
 function fillRooms(){
   var t=+$("t").value;
@@ -168,7 +168,7 @@ function preview(){
   var b=bill(g);
   el.innerHTML='<div class="row"><span>Room '+b.r.number+' × '+g.nights+'</span><span>'+money(b.rc)+'</span></div><div class="row"><span>Services</span><span>'+money(g.services)+'</span></div><div class="row"><span>Discount</span><span>-'+money(b.d)+'</span></div><div class="row"><span>Tax 10%</span><span>'+money(b.tax)+'</span></div><div class="row big"><span>Total</span><span>'+money(b.total)+'</span></div>';
 }
-function list(){
+function filterGuests(){
   var k=$("q").value.toLowerCase();
   var a=S.guests.filter(function(g){return g.name.toLowerCase().indexOf(k)>-1;}).sort(function(x,y){return x.name.localeCompare(y.name);});
   $("list").innerHTML=a.length?opts(a,function(g){return '<div class="row"><span>'+esc(g.name)+'<br><span class="muted">ID '+g.id+' · '+esc(g.phone)+'</span></span><span>'+(g.active?'Room '+g.roomNumber:'—')+'</span></div>';}):'<p class="muted">No guests found.</p>';
@@ -184,7 +184,7 @@ function show(t){
   tab=t;delete S.confirmReset;
   $("nav").innerHTML=opts(TABS,function(x){return '<button class="'+(x[0]===t?'on':'')+'" onclick="show(\''+x[0]+'\')">'+x[1]+'</button>';});
   $("view").innerHTML=V[t]();
-  if(t==="checkin")fillRooms();if(t==="checkout")preview();if(t==="guests")list();
+  if(t==="checkin")fillRooms();if(t==="checkout")preview();if(t==="guests")filterGuests();
 }
 load();show("rooms");
 </script>
