@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guesthouse Manager</title>
+<meta name="claude:search" content="A guesthouse management app with 100 rooms. You register guests, check them in and out, add extra services and see a bill. It shows a colour-coded room grid, guest search and statistics, like a small hotel property management system.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1d1d1b;--mut:#6b6a64;--ac:#2f6f5e;--act:#fff;--free:#d9efe5;--occ:#f6d9d4;--bd:#e2e0d8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161715;--card:#222320;--tx:#ecebe6;--mut:#9a9890;--ac:#6fc2a8;--act:#10201b;--free:#1f3a31;--occ:#4a2a26;--bd:#33342f}}
+:root[data-theme="dark"]{--bg:#161715;--card:#222320;--tx:#ecebe6;--mut:#9a9890;--ac:#6fc2a8;--act:#10201b;--free:#1f3a31;--occ:#4a2a26;--bd:#33342f}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:14px 16px 6px}
+h1{margin:0;font-size:20px}
+header p{margin:2px 0 0;color:var(--mut);font-size:13px}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px 16px}
+nav button{flex:none;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:8px 14px;border-radius:20px;font-size:14px}
+nav button.on{background:var(--ac);color:var(--act);border-color:var(--ac)}
+main{padding:8px 16px 40px;max-width:720px;margin:auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select{width:100%;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font-size:16px}
+.btn{margin-top:14px;width:100%;padding:12px;border:0;border-radius:10px;background:var(--ac);color:var(--act);font-size:16px;font-weight:600}
+#msg{margin:8px 16px 0;padding:10px 12px;border-radius:10px;background:var(--free);display:none;max-width:720px}
+#msg.err{background:var(--occ)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.rm{padding:10px 0;border:1px solid var(--bd);border-radius:8px;background:var(--free);color:var(--tx);font-size:13px}
+.rm.o{background:var(--occ)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--bd)}
+.row:last-child{border:0}
+.big{font-weight:700;font-size:18px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:var(--bg);border-radius:10px;padding:10px}
+.stat b{display:block;font-size:22px}
+.muted{color:var(--mut);font-size:13px}
+.table{overflow-x:auto}
+</style>
+</head>
+<body>
+<header><h1>Guesthouse Manager</h1><p>100 rooms · register · check-in · check-out</p></header>
+<nav id="nav"></nav>
+<div id="msg"></div>
+<main id="view"></main>
+
+<script>
+/* ===== CHAPTER 1: DATA (same structures as the C project) ===== */
+var TYPES={1:{n:"Single",p:30},2:{n:"Double",p:50},3:{n:"Family",p:90}};
+var SERVICES=[["Breakfast",5],["Dinner",8],["Laundry",4],["Extra bed",10],["Taxi",15]];
+var TAX=0.10, DISC=0.10;
+var S={rooms:[],guests:[],income:0,receipts:[]};
+var tab="rooms";
+
+/* ===== CHAPTER 2: FILE OPERATIONS (save/load = localStorage) ===== */
+function save(){try{localStorage.setItem("gh_data",JSON.stringify(S));}catch(e){}}
+function load(){try{var d=localStorage.getItem("gh_data");if(d){S=JSON.parse(d);return;}}catch(e){}initRooms();}
+
+/* ===== CHAPTER 3: ROOM SETUP (10 floors x 10 rooms) ===== */
+function initRooms(){
+  S.rooms=[];
+  for(var f=1;f<=10;f++)for(var r=1;r<=10;r++){
+    var t=r<=5?1:r<=9?2:3;
+    S.rooms.push({number:f*100+r,type:t,price:TYPES[t].p,occ:false,guestId:0});
+  }
+}
+
+/* ===== CHAPTER 4: HELPERS ===== */
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function $(id){return document.getElementById(id);}
+function say(t,err){var m=$("msg");m.textContent=t;m.className=err?"err":"";m.style.display="block";}
+function money(n){return n.toFixed(2);}
+function room(n){return S.rooms.find(function(r){return r.number===n;});}
+function guest(id){return S.guests.find(function(g){return g.id===id;});}
+function opts(list,fn){return list.map(fn).join("");}
+
+/* ===== CHAPTER 5: REGISTRATION ===== */
+function register(){
+  var name=$("n").value.trim(),ph=$("p").value.trim(),idc=$("i").value.trim();
+  if(!name)return say("Name cannot be empty.",1);
+  if(!/^\d+$/.test(ph))return say("Phone must contain digits only.",1);
+  var g={id:S.guests.length+1,name:name,phone:ph,idCard:idc,roomNumber:0,nights:0,services:0,active:false};
+  S.guests.push(g);save();
+  say("Registered. Guest ID = "+g.id);show("checkin");
+}
+
+/* ===== CHAPTER 6: CHECK-IN ===== */
+function checkIn(){
+  var g=guest(+$("g").value),r=room(+$("r").value),n=parseInt($("nt").value,10);
+  if(!g)return say("Register a guest first.",1);
+  if(!r||r.occ)return say("Choose a free room.",1);
+  if(!(n>0))return say("Invalid number of nights.",1);
+  r.occ=true;r.guestId=g.id;g.roomNumber=r.number;g.nights=n;g.services=0;g.active=true;
+  save();say(g.name+" checked in to room "+r.number+".");show("rooms");
+}
+
+/* ===== CHAPTER 7: EXTRA SERVICES ===== */
+function addService(){
+  var g=guest(+$("g").value),s=SERVICES[+$("s").value],q=parseInt($("q").value,10);
+  if(!g||!(q>0))return say("Choose a guest and a valid quantity.",1);
+  g.services+=s[1]*q;save();say("Added "+q+" x "+s[0]+". Services total: "+money(g.services));show("services");
+}
+
+/* ===== CHAPTER 8: CHECK-OUT AND BILLING ===== */
+function bill(g){
+  var r=room(g.roomNumber),rc=r.price*g.nights,d=g.nights>=5?rc*DISC:0;
+  var tax=(rc-d+g.services)*TAX;
+  return{r:r,rc:rc,d:d,tax:tax,total:rc-d+g.services+tax};
+}
+function checkOut(){
+  var g=guest(+$("g").value);if(!g)return say("No guest selected.",1);
+  var b=bill(g);
+  b.r.occ=false;b.r.guestId=0;g.active=false;S.income+=b.total;
+  S.receipts.push({name:g.name,room:b.r.number,nights:g.nights,total:b.total});
+  save();say("Check-out done. Total paid: "+money(b.total));show("stats");
+}
+
+/* ===== CHAPTER 9: VIEWS (screens) ===== */
+var V={
+  rooms:function(){
+    var free=S.rooms.filter(function(r){return!r.occ;}).length;
+    return '<div class="card"><div class="muted">Free '+free+' · Occupied '+(100-free)+' · tap a room for details</div><br><div class="grid">'+
+      opts(S.rooms,function(r){return '<button class="rm'+(r.occ?' o':'')+'" onclick="info('+r.number+')">'+r.number+'</button>';})+
+      '</div></div><div class="card" id="info"><span class="muted">Green = free, red = occupied.</span></div>';
+  },
+  register:function(){
+    return '<div class="card"><label>Full name</label><input id="n"><label>Phone (digits only)</label><input id="p" inputmode="numeric"><label>ID / Passport</label><input id="i"><button class="btn" onclick="register()">Register guest</button></div>';
+  },
+  checkin:function(){
+    var gs=S.guests.filter(function(g){return!g.active;});
+    return '<div class="card"><label>Guest</label><select id="g">'+opts(gs,function(g){return '<option value="'+g.id+'">'+g.id+' – '+esc(g.name)+'</option>';})+'</select>'+
+      '<label>Room type</label><select id="t" onchange="fillRooms()"><option value="0">All</option><option value="1">Single (30)</option><option value="2">Double (50)</option><option value="3">Family (90)</option></select>'+
+      '<label>Free room</label><select id="r"></select><label>Nights</label><input id="nt" type="number" min="1" value="1">'+
+      '<button class="btn" onclick="checkIn()">Check in</button></div>';
+  },
+  services:function(){
+    return '<div class="card"><label>Guest (checked in)</label><select id="g">'+opts(active(),function(g){return '<option value="'+g.id+'">'+esc(g.name)+' – room '+g.roomNumber+'</option>';})+'</select>'+
+      '<label>Service</label><select id="s">'+opts(SERVICES,function(s,i){return '<option value="'+i+'">'+s[0]+' – '+s[1]+'</option>';})+'</select>'+
+      '<label>Quantity</label><input id="q" type="number" min="1" value="1"><button class="btn" onclick="addService()">Add service</button></div>';
+  },
+  checkout:function(){
+    return '<div class="card"><label>Guest (checked in)</label><select id="g" onchange="preview()">'+opts(active(),function(g){return '<option value="'+g.id+'">'+esc(g.name)+' – room '+g.roomNumber+'</option>';})+'</select><div id="bill"></div><button class="btn" onclick="checkOut()">Pay and check out</button></div>';
+  },
+  guests:function(){
+    return '<div class="card"><input id="q" placeholder="Search name..." oninput="list()"><div id="list" style="margin-top:8px"></div></div>';
+  },
+  stats:function(){
+    var o=S.rooms.filter(function(r){return r.occ;}).length;
+    return '<div class="card stats"><div class="stat">Occupancy<b>'+o+'%</b></div><div class="stat">Free rooms<b>'+(100-o)+'</b></div><div class="stat">Guests<b>'+S.guests.length+'</b></div><div class="stat">Income<b>'+money(S.income)+'</b></div></div>'+
+      '<div class="card"><b>Receipts</b>'+(S.receipts.length?opts(S.receipts,function(x){return '<div class="row"><span>'+esc(x.name)+' · room '+x.room+' · '+x.nights+'n</span><b>'+money(x.total)+'</b></div>';}):'<p class="muted">No receipts yet.</p>')+
+      '</div><div class="card"><button class="btn" style="margin:0;background:var(--occ);color:var(--tx)" onclick="resetAll()">Reset all data</button></div>';
+  }
+};
+
+/* ===== CHAPTER 10: SCREEN LOGIC ===== */
+function active(){return S.guests.filter(function(g){return g.active;});}
+function info(n){
+  var r=room(n),g=r.occ?guest(r.guestId):null;
+  $("info").innerHTML='<b>Room '+n+'</b> · '+TYPES[r.type].n+' · '+r.price+'/night<br>'+(g?'Guest: '+esc(g.name)+' ('+g.nights+' nights)':'Free');
+}
+function fillRooms(){
+  var t=+$("t").value;
+  $("r").innerHTML=opts(S.rooms.filter(function(r){return!r.occ&&(t===0||r.type===t);}),function(r){return '<option value="'+r.number+'">'+r.number+' – '+TYPES[r.type].n+'</option>';});
+}
+function preview(){
+  var g=guest(+$("g").value),el=$("bill");
+  if(!g){el.innerHTML='<p class="muted">Nobody is checked in.</p>';return;}
+  var b=bill(g);
+  el.innerHTML='<div class="row"><span>Room '+b.r.number+' × '+g.nights+'</span><span>'+money(b.rc)+'</span></div><div class="row"><span>Services</span><span>'+money(g.services)+'</span></div><div class="row"><span>Discount</span><span>-'+money(b.d)+'</span></div><div class="row"><span>Tax 10%</span><span>'+money(b.tax)+'</span></div><div class="row big"><span>Total</span><span>'+money(b.total)+'</span></div>';
+}
+function list(){
+  var k=$("q").value.toLowerCase();
+  var a=S.guests.filter(function(g){return g.name.toLowerCase().indexOf(k)>-1;}).sort(function(x,y){return x.name.localeCompare(y.name);});
+  $("list").innerHTML=a.length?opts(a,function(g){return '<div class="row"><span>'+esc(g.name)+'<br><span class="muted">ID '+g.id+' · '+esc(g.phone)+'</span></span><span>'+(g.active?'Room '+g.roomNumber:'—')+'</span></div>';}):'<p class="muted">No guests found.</p>';
+}
+function resetAll(){
+  if(!S.confirmReset){S.confirmReset=true;return say("Tap Reset again to confirm.",1);}
+  delete S.confirmReset;S.guests=[];S.receipts=[];S.income=0;initRooms();save();say("System reset.");show("rooms");
+}
+
+/* ===== CHAPTER 11: NAVIGATION ===== */
+var TABS=[["rooms","Rooms"],["register","Register"],["checkin","Check-in"],["services","Services"],["checkout","Check-out"],["guests","Guests"],["stats","Stats"]];
+function show(t){
+  tab=t;delete S.confirmReset;
+  $("nav").innerHTML=opts(TABS,function(x){return '<button class="'+(x[0]===t?'on':'')+'" onclick="show(\''+x[0]+'\')">'+x[1]+'</button>';});
+  $("view").innerHTML=V[t]();
+  if(t==="checkin")fillRooms();if(t==="checkout")preview();if(t==="guests")list();
+}
+load();show("rooms");
+</script>
+</body>
+</html>

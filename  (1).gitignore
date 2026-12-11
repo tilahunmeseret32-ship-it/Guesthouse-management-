@@ -1,0 +1,5 @@
+guesthouse
+*.exe
+*.o
+guesthouse.dat
+receipts.txt
